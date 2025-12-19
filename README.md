@@ -2,6 +2,12 @@
 
 A production-grade mock Order Execution Engine built with Node.js + TypeScript, featuring DEX routing, WebSocket streaming, and queue-based concurrent processing.
 
+## 🚀 Live Demo
+
+- **Production URL:** https://order-execution-engine-epo5.onrender.com
+- **Demo Page:** https://order-execution-engine-epo5.onrender.com/demo
+- **Health Check:** https://order-execution-engine-epo5.onrender.com/health
+
 ## Architecture Overview
 
 ```
