@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Order Execution Engine - Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { 
+      font-family: 'Segoe UI', system-ui, sans-serif; 
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      color: #fff; 
+      min-height: 100vh;
+      padding: 20px;
+    }
+    h1 { text-align: center; margin-bottom: 10px; color: #00d4ff; }
+    h2 { color: #00d4ff; margin-bottom: 15px; font-size: 1.2rem; }
+    .subtitle { text-align: center; color: #888; margin-bottom: 30px; }
+    .container { max-width: 1400px; margin: 0 auto; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .panel { 
+      background: rgba(255,255,255,0.05); 
+      border-radius: 12px; 
+      padding: 20px;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .btn {
+      background: linear-gradient(135deg, #00d4ff 0%, #0099cc 100%);
+      color: #000;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 1rem;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .btn:hover { transform: translateY(-2px); box-shadow: 0 4px 20px rgba(0,212,255,0.4); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .btn-group { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    .order-card {
+      background: rgba(0,0,0,0.3);
+      border-radius: 8px;
+      padding: 15px;
+      margin-bottom: 10px;
+      border-left: 4px solid #666;
+      transition: border-color 0.3s;
+    }
+    .order-card.pending { border-left-color: #ffd700; }
+    .order-card.routing { border-left-color: #ff9800; }
+    .order-card.building { border-left-color: #2196f3; }
+    .order-card.submitted { border-left-color: #9c27b0; }
+    .order-card.confirmed { border-left-color: #4caf50; }
+    .order-card.failed { border-left-color: #f44336; }
+    .order-header { display: flex; justify-content: space-between; margin-bottom: 10px; }
+    .order-id { font-family: monospace; color: #00d4ff; font-size: 0.9rem; }
+    .status-badge {
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: bold;
+      text-transform: uppercase;
+    }
+    .status-badge.pending { background: #ffd700; color: #000; }
+    .status-badge.routing { background: #ff9800; color: #000; }
+    .status-badge.building { background: #2196f3; color: #fff; }
+    .status-badge.submitted { background: #9c27b0; color: #fff; }
+    .status-badge.confirmed { background: #4caf50; color: #fff; }
+    .status-badge.failed { background: #f44336; color: #fff; }
+    .order-details { font-size: 0.85rem; color: #aaa; }
+    .order-details span { margin-right: 15px; }
+    .timeline { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.1); }
+    .timeline-item { 
+      display: flex; 
+      align-items: center; 
+      gap: 10px; 
+      padding: 5px 0;
+      font-size: 0.8rem;
+      color: #888;
+    }
+    .timeline-dot { 
+      width: 8px; 
+      height: 8px; 
+      border-radius: 50%; 
+      background: #00d4ff;
+    }
+    .logs {
+      background: #000;
+      border-radius: 8px;
+      padding: 15px;
+      height: 400px;
+      overflow-y: auto;
+      font-family: 'Consolas', monospace;
+      font-size: 0.75rem;
+      line-height: 1.6;
+    }
+    .log-entry { margin-bottom: 5px; }
+    .log-entry.info { color: #4caf50; }
+    .log-entry.routing { color: #ff9800; }
+    .log-entry.dex { color: #00d4ff; }
+    .log-entry.error { color: #f44336; }
+    .log-entry.ws { color: #9c27b0; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; }
+    .stat-card { 
+      background: rgba(0,0,0,0.3); 
+      padding: 15px; 
+      border-radius: 8px; 
+      text-align: center;
+    }
+    .stat-value { font-size: 2rem; font-weight: bold; color: #00d4ff; }
+    .stat-label { font-size: 0.8rem; color: #888; }
+    .metadata { 
+      background: rgba(0,212,255,0.1); 
+      padding: 8px 12px; 
+      border-radius: 4px; 
+      margin-top: 8px;
+      font-size: 0.8rem;
+    }
+    .metadata code { color: #00d4ff; }
+    #orders-container { max-height: 500px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🚀 Order Execution Engine</h1>
+    <p class="subtitle">Production-grade Mock DEX Order Execution with Real-time WebSocket Streaming</p>
+    
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-value" id="stat-total">0</div>
+        <div class="stat-label">Total Orders</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="stat-pending">0</div>
+        <div class="stat-label">Pending</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="stat-confirmed">0</div>
+        <div class="stat-label">Confirmed</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="stat-failed">0</div>
+        <div class="stat-label">Failed</div>
+      </div>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn" onclick="submitSingleOrder()">Submit 1 Order</button>
+      <button class="btn" onclick="submitMultipleOrders(3)">Submit 3 Orders</button>
+      <button class="btn" onclick="submitMultipleOrders(5)">Submit 5 Orders</button>
+      <button class="btn" onclick="clearAll()">Clear All</button>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <h2>📋 Live Orders</h2>
+        <div id="orders-container"></div>
+      </div>
+      <div class="panel">
+        <h2>📊 System Logs</h2>
+        <div class="logs" id="logs"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'http://localhost:3000';
+    const orders = new Map();
+    const websockets = new Map();
+    let stats = { total: 0, pending: 0, confirmed: 0, failed: 0 };
+
+    function log(message, type = 'info') {
+      const logs = document.getElementById('logs');
+      const entry = document.createElement('div');
+      entry.className = `log-entry ${type}`;
+      const time = new Date().toLocaleTimeString();
+      entry.textContent = `[${time}] ${message}`;
+      logs.appendChild(entry);
+      logs.scrollTop = logs.scrollHeight;
+    }
+
+    function updateStats() {
+      document.getElementById('stat-total').textContent = stats.total;
+      document.getElementById('stat-pending').textContent = stats.pending;
+      document.getElementById('stat-confirmed').textContent = stats.confirmed;
+      document.getElementById('stat-failed').textContent = stats.failed;
+    }
+
+    function renderOrder(orderId) {
+      const order = orders.get(orderId);
+      if (!order) return;
+
+      let card = document.getElementById(`order-${orderId}`);
+      if (!card) {
+        card = document.createElement('div');
+        card.id = `order-${orderId}`;
+        card.className = 'order-card';
+        document.getElementById('orders-container').prepend(card);
+      }
+
+      card.className = `order-card ${order.status}`;
+      
+      let metadataHtml = '';
+      if (order.metadata) {
+        if (order.metadata.dexProvider) {
+          metadataHtml += `<div class="metadata">🏦 DEX: <code>${order.metadata.dexProvider}</code> | Price: <code>$${order.metadata.quotedPrice?.toFixed(4)}</code></div>`;
+        }
+        if (order.metadata.txHash) {
+          metadataHtml += `<div class="metadata">✅ TX: <code>${order.metadata.txHash.substring(0, 20)}...</code> | Executed: <code>$${order.metadata.executedPrice?.toFixed(4)}</code></div>`;
+        }
+        if (order.metadata.error) {
+          metadataHtml += `<div class="metadata" style="background: rgba(244,67,54,0.2);">❌ Error: <code>${order.metadata.error}</code></div>`;
+        }
+      }
+
+      const timelineHtml = order.timeline.map(t => `
+        <div class="timeline-item">
+          <div class="timeline-dot"></div>
+          <span>${t.status}</span>
+          <span style="color: #666">${new Date(t.timestamp).toLocaleTimeString()}</span>
+        </div>
+      `).join('');
+
+      card.innerHTML = `
+        <div class="order-header">
+          <span class="order-id">${orderId}</span>
+          <span class="status-badge ${order.status}">${order.status}</span>
+        </div>
+        <div class="order-details">
+          <span>💱 ${order.inputToken} → ${order.outputToken}</span>
+          <span>📊 Amount: ${order.amount}</span>
+          <span>📉 Slippage: ${order.slippageTolerance}%</span>
+        </div>
+        ${metadataHtml}
+        <div class="timeline">${timelineHtml}</div>
+      `;
+    }
+
+    function connectWebSocket(orderId, orderData) {
+      const ws = new WebSocket(`ws://localhost:3000/api/orders/${orderId}/ws`);
+      websockets.set(orderId, ws);
+
+      ws.onopen = () => {
+        log(`WebSocket connected for ${orderId}`, 'ws');
+      };
+
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        
+        if (data.type === 'status_update') {
+          const order = orders.get(orderId);
+          if (order) {
+            const oldStatus = order.status;
+            order.status = data.status;
+            order.metadata = { ...order.metadata, ...data.metadata };
+            order.timeline.push({ status: data.status, timestamp: data.timestamp });
+            
+            // Update stats
+            if (oldStatus !== 'confirmed' && oldStatus !== 'failed') {
+              stats.pending--;
+            }
+            if (data.status === 'confirmed') stats.confirmed++;
+            if (data.status === 'failed') stats.failed++;
+            updateStats();
+
+            renderOrder(orderId);
+
+            // Log based on status
+            if (data.status === 'routing') {
+              log(`[${orderId}] Routing - fetching quotes from Raydium & Meteora...`, 'routing');
+            } else if (data.status === 'building') {
+              log(`[${orderId}] DEX Selected: ${data.metadata?.dexProvider?.toUpperCase()} @ $${data.metadata?.quotedPrice?.toFixed(4)}`, 'dex');
+            } else if (data.status === 'confirmed') {
+              log(`[${orderId}] ✅ CONFIRMED - TX: ${data.metadata?.txHash?.substring(0, 16)}...`, 'info');
+            } else if (data.status === 'failed') {
+              log(`[${orderId}] ❌ FAILED - ${data.metadata?.error}`, 'error');
+            } else {
+              log(`[${orderId}] Status: ${data.status}`, 'info');
+            }
+          }
+        }
+      };
+
+      ws.onclose = () => {
+        log(`WebSocket closed for ${orderId}`, 'ws');
+        websockets.delete(orderId);
+      };
+    }
+
+    async function submitOrder(inputToken, outputToken, amount, slippage) {
+      const orderData = {
+        inputToken,
+        outputToken,
+        amount,
+        side: 'sell',
+        slippageTolerance: slippage,
+        walletAddress: `demo-wallet-${Date.now()}`
+      };
+
+      try {
+        log(`Submitting order: ${amount} ${inputToken} → ${outputToken}`, 'info');
+        
+        const response = await fetch(`${API_URL}/api/orders/execute`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(orderData)
+        });
+
+        const result = await response.json();
+        
+        if (result.success) {
+          const orderId = result.orderId;
+          orders.set(orderId, {
+            ...orderData,
+            status: 'pending',
+            timeline: [{ status: 'pending', timestamp: new Date().toISOString() }],
+            metadata: {}
+          });
+          
+          stats.total++;
+          stats.pending++;
+          updateStats();
+          
+          renderOrder(orderId);
+          connectWebSocket(orderId, orderData);
+          
+          log(`Order created: ${orderId}`, 'info');
+          return orderId;
+        } else {
+          log(`Failed to create order: ${result.error}`, 'error');
+        }
+      } catch (error) {
+        log(`Error: ${error.message}`, 'error');
+      }
+    }
+
+    async function submitSingleOrder() {
+      await submitOrder('SOL', 'USDC', 10, 1);
+    }
+
+    async function submitMultipleOrders(count) {
+      log(`🚀 Submitting ${count} orders simultaneously...`, 'info');
+      
+      const orderConfigs = [
+        { input: 'SOL', output: 'USDC', amount: 10, slippage: 1 },
+        { input: 'SOL', output: 'USDC', amount: 25, slippage: 1.5 },
+        { input: 'USDC', output: 'RAY', amount: 100, slippage: 2 },
+        { input: 'SOL', output: 'USDC', amount: 50, slippage: 1 },
+        { input: 'USDC', output: 'SOL', amount: 200, slippage: 1.5 },
+      ];
+
+      const promises = orderConfigs.slice(0, count).map(config => 
+        submitOrder(config.input, config.output, config.amount, config.slippage)
+      );
+
+      await Promise.all(promises);
+      log(`✅ All ${count} orders submitted - watch the queue process them!`, 'info');
+    }
+
+    function clearAll() {
+      websockets.forEach(ws => ws.close());
+      websockets.clear();
+      orders.clear();
+      document.getElementById('orders-container').innerHTML = '';
+      document.getElementById('logs').innerHTML = '';
+      stats = { total: 0, pending: 0, confirmed: 0, failed: 0 };
+      updateStats();
+      log('Cleared all orders', 'info');
+    }
+
+    // Initial log
+    log('Order Execution Engine Demo Ready', 'info');
+    log('Click "Submit 5 Orders" to see concurrent processing!', 'info');
+  </script>
+</body>
+</html>
